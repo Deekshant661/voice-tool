@@ -36,6 +36,7 @@ class MenuBar:
             rumps.MenuItem("Unload model now", callback=lambda _: handlers["unload"]()), None,
             rumps.MenuItem("Open recent dictations", callback=lambda _: handlers["corrections"]()),
             rumps.MenuItem("Open data folder", callback=lambda _: handlers["data"]()),
+            rumps.MenuItem("Restart Voice Tool", callback=lambda _: handlers["restart"]()),
             rumps.MenuItem("Quit Voice Tool", callback=lambda _: handlers["quit"]()),
         ]
         self._timer = rumps.Timer(lambda _: self.pump(), PUMP_S)

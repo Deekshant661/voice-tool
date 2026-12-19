@@ -19,11 +19,12 @@ def format_gb(nbytes: int) -> str:
 
 class Tray:
     def __init__(self, status: Callable[[], dict], on_toggle_logging, on_unload,
-                 on_toggle_keep_loaded, on_open_data, on_open_corrections, on_quit):
+                 on_toggle_keep_loaded, on_open_data, on_open_corrections, on_quit, on_restart):
         self._status = status
         self._on = {
             "logging": on_toggle_logging, "unload": on_unload, "keep": on_toggle_keep_loaded,
             "data": on_open_data, "corrections": on_open_corrections, "quit": on_quit,
+            "restart": on_restart,
         }
         self.icon = pystray.Icon("voicetool", icon_image("idle"), "Voice Tool", menu=self.menu())
 
@@ -43,6 +44,7 @@ class Tray:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open recent dictations", self._action("corrections")),
             pystray.MenuItem("Open data folder", self._action("data")),
+            pystray.MenuItem("Restart", self._action("restart")),
             pystray.MenuItem("Quit", self._action("quit")),
         )
 

@@ -22,7 +22,8 @@ def make_tray(status):
              on_toggle_keep_loaded=lambda: calls.append("keep"),
              on_open_data=lambda: calls.append("data"),
              on_open_corrections=lambda: calls.append("corrections"),
-             on_quit=lambda: calls.append("quit"))
+             on_quit=lambda: calls.append("quit"),
+             on_restart=lambda: calls.append("restart"))
     return t, calls
 
 
@@ -52,9 +53,9 @@ def test_menu_actions_call_callbacks():
     t, calls = make_tray({"model": None, "bytes": 0, "logging": True, "keep_loaded": False})
     items = _items(t)
     for label in ["Save recordings", "Keep model loaded", "Unload model now",
-                  "Open recent dictations", "Open data folder", "Quit"]:
+                  "Open recent dictations", "Open data folder", "Restart", "Quit"]:
         items[label](None)
-    assert calls == ["logging", "keep", "unload", "corrections", "data", "quit"]
+    assert calls == ["logging", "keep", "unload", "corrections", "data", "restart", "quit"]
 
 
 def test_set_state_changes_icon():

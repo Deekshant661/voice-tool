@@ -16,6 +16,8 @@ LOCK_PATH = APP_DIR / "voicetool.lock"
 TICK_S = 30
 # A dictation in progress is never cut off by Quit: it may be mid-paste holding the clipboard.
 QUIT_WAIT_S = 3600.0
+# Restart is how a stuck tool gets going again, so it only waits a little.
+RESTART_WAIT_S = 10.0
 SOUNDS = {"start": "/System/Library/Sounds/Pop.aiff", "stop": "/System/Library/Sounds/Tink.aiff"}
 log = logging.getLogger("voicetool")
 
@@ -57,6 +59,7 @@ class MacApp:
         self.data_dir = DATA_DIR
         self._release = release
         self._run = run
+        self.restarting = False
 
     def status(self) -> dict:
         return {"model": self.models.label, "bytes": self.store.total_bytes(),
@@ -90,18 +93,23 @@ class MacApp:
     def open_corrections(self) -> None:
         self.launcher.open()
 
-    def quit(self) -> None:
+    def restart(self) -> None:
+        """Quits, then main() starts a fresh copy in this same process."""
+        self.restarting = True
+        self.quit(RESTART_WAIT_S)
+
+    def quit(self, wait_s: float = QUIT_WAIT_S) -> None:
         """Stops new dictations at once; the app exits when the current one is finished."""
         self.listener.stop()
 
         def finish():
-            self.pipeline.drain(QUIT_WAIT_S)
+            self.pipeline.drain(wait_s)
             self.bar.call_soon(self.bar.stop)  # AppKit: only from the main thread
 
         threading.Thread(target=finish, daemon=True, name="quit").start()
 
 
-def main() -> None:
+def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
     import rumps
 
     from voicetool.config import load_config
@@ -119,10 +127,13 @@ def main() -> None:
 
     setup_log(LOG_PATH)
     log.info("starting")
-    lock = acquire_single_instance()
+    lock = acquire_single_instance(LOCK_PATH)
     if lock is None:
         log.info("already running, exiting")
         print("Voice Tool is already running (see the menu bar).")
+        # Started from the app icon there is no terminal, so say it where it can be seen.
+        run(["osascript", "-e", 'display notification "Already running: look for VT in the '
+             'menu bar." with title "Voice Tool"'])
         return
 
     cfg = load_config()
@@ -142,6 +153,7 @@ def main() -> None:
         "unload": lambda: holder["app"].unload(),
         "corrections": lambda: holder["app"].open_corrections(),
         "data": lambda: holder["app"].open_data(),
+        "restart": lambda: holder["app"].restart(),
         "quit": lambda: holder["app"].quit(),
     })
     pipeline = Pipeline(cfg, MacRecorder(device=device), models, store, paste.deliver,
@@ -168,3 +180,7 @@ def main() -> None:
     finally:
         listener.stop()
         lock.close()
+    if app.restarting:
+        from voicetool.relaunch import relaunch
+        log.info("restarting")
+        relaunch()

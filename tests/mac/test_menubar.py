@@ -10,7 +10,7 @@ def _status():
 
 def _bar(notes=None):
     calls = []
-    names = ["logging", "keep", "unload", "corrections", "data", "quit"]
+    names = ["logging", "keep", "unload", "corrections", "data", "restart", "quit"]
     handlers = {n: (lambda n=n: calls.append(n)) for n in names}
     runner = (notes.append if notes is not None else (lambda args: None))
     return menubar.MenuBar(_status, handlers, run=runner), calls
@@ -52,9 +52,10 @@ def test_status_rows_show_model_and_size():
 def test_menu_items_call_their_handlers():
     bar, calls = _bar()
     for title in ["Save recordings", "Keep model loaded", "Unload model now",
-                  "Open recent dictations", "Open data folder", "Quit Voice Tool"]:
+                  "Open recent dictations", "Open data folder", "Restart Voice Tool",
+                  "Quit Voice Tool"]:
         bar.app.menu[title].callback(bar.app.menu[title])
-    assert calls == ["logging", "keep", "unload", "corrections", "data", "quit"]
+    assert calls == ["logging", "keep", "unload", "corrections", "data", "restart", "quit"]
 
 
 def test_notify_uses_osascript_with_quotes_escaped():

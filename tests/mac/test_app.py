@@ -105,6 +105,37 @@ def test_quit_waits_for_the_dictation_in_progress_however_long_it_takes():
     assert pipeline.drained and bar.stopped
 
 
+def test_restart_waits_only_briefly_for_a_stuck_dictation():
+    # Restart is how a frozen tool gets unstuck, so it must not wait like Quit does.
+    import time
+    log, bar, pipeline = [], FakeBar(), SlowPipeline()
+    waits = []
+    pipeline.drain = lambda timeout: waits.append(timeout)
+    a = mac_app.MacApp(Config(), FakeStore(), FakeModels(log), pipeline, bar=bar,
+                       launcher=Recorder(log), listener=Recorder(log), release=lambda: None)
+    assert a.restarting is False
+    a.restart()
+    for _ in range(50):
+        if bar.queued:
+            break
+        time.sleep(0.02)
+    for fn in bar.queued:
+        fn()
+    assert a.restarting and bar.stopped and ("stop",) in log
+    assert waits == [mac_app.RESTART_WAIT_S] and mac_app.RESTART_WAIT_S <= 15
+
+
+def test_a_second_launch_says_it_is_already_running(tmp_path, monkeypatch):
+    runs = []
+    monkeypatch.setattr(mac_app, "LOCK_PATH", tmp_path / "voicetool.lock")
+    monkeypatch.setattr(mac_app, "setup_log", lambda path: None)
+    held = mac_app.acquire_single_instance(tmp_path / "voicetool.lock")
+    import rumps  # noqa: F401  main() imports it first
+    mac_app.main(run=runs.append)
+    held.close()
+    assert runs and runs[0][:2] == ["osascript", "-e"] and "Already running" in runs[0][2]
+
+
 def test_idle_unload_also_frees_mlx_memory():
     log = []
     _app(log).tick()

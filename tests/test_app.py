@@ -139,6 +139,13 @@ def test_quit_stops_tray_and_loop(app):
     assert app.tray.stopped and app.stopping
 
 
+def test_restart_quits_and_asks_for_a_fresh_copy(app):
+    assert app.restart_requested is False
+    app.restart()
+    pump(app, seconds=0.2)
+    assert app.restart_requested and app.tray.stopped and app.stopping
+
+
 def test_crash_log_captures_uncaught_errors(tmp_path):
     import sys
     import threading

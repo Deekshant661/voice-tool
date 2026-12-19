@@ -80,6 +80,7 @@ class App:
             from voicetool.win.corrections import open_window as open_corrections_window
         self._open_corrections_window = open_corrections_window
         self.stopping = False
+        self.restart_requested = False
         self._calls: queue.Queue = queue.Queue()
         self.tray = make_tray(self)
         self.pipeline = make_pipeline(self)
@@ -151,6 +152,11 @@ class App:
 
         self.root.after(tick_ms, tick)
 
+    def restart(self) -> None:
+        """Quits, then main() starts a fresh copy once this one has let go of the tray."""
+        self.restart_requested = True
+        self.quit()
+
     def quit(self) -> None:
         # Runs on the tray thread: only the queue may be used to reach tk.
         self.stopping = True
@@ -200,7 +206,8 @@ def main() -> None:
         make_pipeline=lambda a: Pipeline(cfg, Recorder(device=device), models, store, deliver, foreground,
                                          transcribe, a.notify, beep, a.set_state),
         make_tray=lambda a: Tray(a.status, a.toggle_logging, a.unload, a.toggle_keep_loaded,
-                                 a.open_data, lambda: a.call_soon(a.open_corrections), a.quit),
+                                 a.open_data, lambda: a.call_soon(a.open_corrections), a.quit,
+                                 a.restart),
     )
     machine = HotkeyMachine(cfg.talk_key, cfg.corrections_key, cfg.delete_last_key)
     listener = start_listener(machine, app.pipeline.on_event)
@@ -212,3 +219,8 @@ def main() -> None:
         root.mainloop()
     finally:
         listener.stop()
+    if app.restart_requested:
+        from voicetool.relaunch import relaunch
+        logging.getLogger("voicetool").info("restarting")
+        win32api.CloseHandle(mutex)  # or the new copy thinks this one is still running
+        relaunch()
