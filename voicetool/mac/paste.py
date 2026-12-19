@@ -112,12 +112,17 @@ def secure_input_on() -> bool:
     return carbon.IsSecureEventInputEnabled()
 
 
+V_KEY = 9  # kVK_ANSI_V: the key's position, so macOS isn't asked for the layout
+
+
 def send_cmd_v() -> None:
-    from pynput.keyboard import Controller, Key
-    kb = Controller()
-    with kb.pressed(Key.cmd):
-        kb.press("v")
-        kb.release("v")
+    # pynput looked "v" up in the keyboard layout (TSMGetInputSourceProperty), which macOS
+    # only allows on the main thread: from the worker it crashed the app now and then.
+    import Quartz
+    for down in (True, False):
+        event = Quartz.CGEventCreateKeyboardEvent(None, V_KEY, down)
+        Quartz.CGEventSetFlags(event, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
 
 
 def _trusted() -> bool:

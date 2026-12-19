@@ -163,3 +163,19 @@ def test_a_space_is_added_after_earlier_text():
 @pytest.mark.mac
 def test_real_before_cursor_never_crashes():
     assert paste.before_cursor() is None or isinstance(paste.before_cursor(), str)
+
+
+def test_cmd_v_is_sent_by_key_number_without_asking_for_the_keyboard_layout(monkeypatch):
+    # Asking macOS for the layout off the main thread killed the app (TSMGetInputSourceProperty).
+    import sys, types
+    posted = []
+    quartz = types.SimpleNamespace(
+        kCGEventFlagMaskCommand=1 << 20, kCGHIDEventTap=0,
+        CGEventCreateKeyboardEvent=lambda src, key, down: {"key": key, "down": down},
+        CGEventSetFlags=lambda e, f: e.update(flags=f),
+        CGEventPost=lambda tap, e: posted.append(e))
+    monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "pynput.keyboard", None)  # must not be used
+    paste.send_cmd_v()
+    assert posted == [{"key": 9, "down": True, "flags": 1 << 20},
+                      {"key": 9, "down": False, "flags": 1 << 20}]
