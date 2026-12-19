@@ -1,3 +1,4 @@
+"""Entry point for `python -m voicetool`: starts the Mac app on macOS, the Windows app elsewhere."""
 import sys
 
 if sys.platform == "darwin":
