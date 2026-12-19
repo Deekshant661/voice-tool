@@ -94,7 +94,7 @@ def test_segments_whisper_rates_as_not_speech_are_dropped(fakes):
     mw, _, _ = fakes
     mw.transcribe = lambda audio, **kw: {"text": " Deploy it. Thank you.", "segments": [
         {"text": " Deploy it.", "no_speech_prob": 0.05},
-        {"text": " Thank you.", "no_speech_prob": 0.92}]}
+        {"text": " Thank you.", "no_speech_prob": 0.92, "avg_logprob": -0.6}]}
     model, _ = transcriber.load_model(Config(model_name="whisper-small.en-mlx"))
     assert transcriber.transcribe(model, np.zeros(16000, np.float32), Config()) == "Deploy it."
 
@@ -102,9 +102,19 @@ def test_segments_whisper_rates_as_not_speech_are_dropped(fakes):
 def test_pure_hallucination_on_silence_gives_nothing(fakes):
     mw, _, _ = fakes
     mw.transcribe = lambda audio, **kw: {"text": " Thank you.", "segments": [
-        {"text": " Thank you.", "no_speech_prob": 0.8}]}
+        {"text": " Thank you.", "no_speech_prob": 0.8, "avg_logprob": -0.6}]}
     model, _ = transcriber.load_model(Config(model_name="whisper-small.en-mlx"))
     assert transcriber.transcribe(model, np.zeros(16000, np.float32), Config()) == ""
+
+
+def test_long_confident_speech_is_kept_even_when_rated_not_speech(fakes):
+    # Real 16 s dictation on 19 Dec: no_speech 0.76 on every segment, avg_logprob -0.21.
+    mw, _, _ = fakes
+    mw.transcribe = lambda audio, **kw: {"text": " One. Two.", "segments": [
+        {"text": " One.", "no_speech_prob": 0.76, "avg_logprob": -0.21},
+        {"text": " Two.", "no_speech_prob": 0.76, "avg_logprob": -0.21}]}
+    model, _ = transcriber.load_model(Config(model_name="whisper-small.en-mlx"))
+    assert transcriber.transcribe(model, np.zeros(16000, np.float32), Config()) == "One. Two."
 
 
 @pytest.mark.mac

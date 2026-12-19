@@ -13,6 +13,9 @@ from mlx_whisper.transcribe import ModelHolder
 from voicetool.config import MODELS_DIR, Config
 
 NO_SPEECH_MAX = 0.6  # same cut-off Whisper uses internally
+# Whisper also keeps a "not speech" segment it decoded confidently. Long clear dictations score
+# no_speech 0.6-0.8 at avg_logprob -0.2; the "You" it invents on silence is about -0.6.
+CONFIDENT_LOGPROB = -0.5
 
 # MLX ties GPU streams to the thread that made them; the app loads, transcribes and releases
 # from different threads, so all MLX work runs on this one.
@@ -53,7 +56,8 @@ def transcribe(model: MlxModel, audio: np.ndarray, cfg: Config) -> str:
     # No VAD here (faster-whisper had one): on near-silence Whisper invents "Thank you." and
     # usually knows it, so drop what it rates as probably not speech.
     kept = [s["text"].strip() for s in result["segments"]
-            if s.get("no_speech_prob", 0) <= NO_SPEECH_MAX]
+            if s.get("no_speech_prob", 0) <= NO_SPEECH_MAX
+            or s.get("avg_logprob", -9) >= CONFIDENT_LOGPROB]
     return " ".join(t for t in kept if t)
 
 
