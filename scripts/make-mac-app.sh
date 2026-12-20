@@ -57,6 +57,7 @@ int main(int argc, char **argv) {
 }
 C
 # The base interpreter the venv was made from (pyvenv.cfg "home") has the headers and libpython.
+case "$repo$python" in *\"*|*\\*) echo "repo or python path contains a quote or backslash; cannot embed it in the launcher" >&2; exit 1;; esac
 venv=${python:h:h}
 home=$(sed -n 's/^home *= *//p' "$venv/pyvenv.cfg")
 version=$(sed -n 's/^version *= *\([0-9]*\.[0-9]*\).*/\1/p' "$venv/pyvenv.cfg")

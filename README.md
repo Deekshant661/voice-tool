@@ -171,7 +171,9 @@ confirms it.
 
 **After rebuilding the app the permissions must be given again, once.** The rebuild gives the
 launcher a new code signature, so macOS treats it as a new app: in each of the three lists above,
-remove the old "Voice Tool" entry with "-", then add or tick it again. Without Accessibility the tool still starts, says so in a notification and in the
+remove the old "Voice Tool" entry with "-", then add or tick it again.
+
+Without Accessibility the tool still starts, says so in a notification and in the
 log, and leaves text on the clipboard.
 
 ### Run

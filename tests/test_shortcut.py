@@ -34,7 +34,8 @@ def test_refresh_drops_the_icon_cache_and_never_raises():
     from voicetool.win.icon import refresh_shortcut_icons
     calls = []
     refresh_shortcut_icons(run=lambda *a, **k: calls.append(a[0]))
-    assert calls == [["ie4uinit.exe", "-show"]]
+    assert len(calls) == 1 and calls[0][1] == "-show"
+    assert calls[0][0].lower().endswith("ie4uinit.exe") and "System32" in calls[0][0]
     refresh_shortcut_icons(run=lambda *a, **k: 1 / 0)
 
 

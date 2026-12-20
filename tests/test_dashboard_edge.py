@@ -47,8 +47,6 @@ def test_sync_path_is_a_file_and_too_many_files(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX permissions")
-@pytest.mark.xfail(strict=True, reason="BUG: Path.glob swallows PermissionError, so an unreadable "
-                   "sync folder yields no devices and NO warning (the except OSError never fires)")
 def test_unreadable_sync_folder_warns(tmp_path):
     d = tmp_path / "sync"
     d.mkdir()
@@ -138,3 +136,21 @@ def test_shipped_config_roundtrip_keeps_every_other_line(tmp_path, name):
     assert after.count(b"\n") == after.count(nl) == before.count(b"\n")
     set_icon_theme("indigo", p)
     assert p.read_bytes() == before  # toggle round trip is byte-identical
+
+
+def test_nonfinite_and_huge_numbers_are_skipped_with_a_warning(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps(good("a")).replace('"seconds": ', '"seconds": 1e999, "x": '))
+    bad = good("b")
+    (tmp_path / "b.json").write_text(json.dumps(bad).replace(str(bad["dictations"]), "1" + "0" * 400, 1))
+    (tmp_path / "c.json").write_text(json.dumps(good("c")))
+    got, warns = dashboard.read_sync_folder(str(tmp_path), "me")
+    assert [s["device"] for s in got] == ["c"]
+    assert len(warns) == 2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX fifo")
+def test_fifo_named_json_is_skipped_not_read(tmp_path):
+    os.mkfifo(tmp_path / "f.json")
+    (tmp_path / "c.json").write_text(json.dumps(good("c")))
+    got, _ = dashboard.read_sync_folder(str(tmp_path), "me")
+    assert [s["device"] for s in got] == ["c"]

@@ -1,6 +1,7 @@
 """The Windows shortcut icon, drawn with Pillow from the shared geometry in voicetool/logo.py
 (the Mac app draws the same logo with AppKit)."""
 import logging
+import os
 import math
 import subprocess
 from pathlib import Path
@@ -68,6 +69,7 @@ def refresh_shortcut_icons(run=subprocess.run) -> None:
     ICO_PATH) show the new icon. Best effort: a failure only means it updates after Explorer
     restarts."""
     try:
-        run(["ie4uinit.exe", "-show"], check=False)
+        exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ie4uinit.exe")
+        run([exe, "-show"], check=False)
     except Exception:
         log.exception("could not refresh the shortcut icons")

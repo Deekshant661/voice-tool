@@ -5,6 +5,7 @@ the page adds up the files of the other devices."""
 import html
 import json
 import logging
+import math
 import os
 import re
 import socket
@@ -77,7 +78,10 @@ def local_summary(data_dir: Path, now: datetime | None = None) -> dict:
 def _num(v) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise ValueError("not a number")
-    return float(v)
+    v = float(v)  # OverflowError for ints beyond float range, caught by the caller
+    if not math.isfinite(v):
+        raise ValueError("not finite")
+    return v
 
 
 def _validate(d) -> dict:
@@ -108,7 +112,10 @@ def read_sync_folder(folder: str, own_device: str) -> tuple[list[dict], list[str
     if not Path(folder).is_dir():
         return [], [f"Sync folder {folder} does not exist or is not a folder"]
     try:
-        files = sorted(Path(folder).glob("*.json"))
+        # scandir (unlike Path.glob) raises PermissionError; only real files, so a FIFO cannot hang us
+        with os.scandir(folder) as it:
+            files = sorted(Path(e.path) for e in it
+                           if e.name.endswith(".json") and e.is_file(follow_symlinks=False))
     except OSError as e:
         return [], [f"Sync folder unreadable: {e.strerror or e}"]
     if len(files) > MAX_FILES:
@@ -119,7 +126,7 @@ def read_sync_folder(folder: str, own_device: str) -> tuple[list[dict], list[str
             if f.stat().st_size > MAX_BYTES:
                 raise ValueError("file too large")
             s = _validate(json.loads(f.read_text(encoding="utf-8")))
-        except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError) as e:
             warnings.append(f"Skipped {f.name}: {type(e).__name__}")
             continue
         if s["device"] == own_device:
