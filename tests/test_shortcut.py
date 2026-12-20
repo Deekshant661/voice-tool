@@ -14,13 +14,28 @@ def _read(path):
 
 
 def test_icon_file_is_written(tmp_path):
+    pytest.importorskip("PIL")
     from voicetool.win.icon import draw, save_ico
     save_ico(str(tmp_path / "v.ico"))
     assert (tmp_path / "v.ico").stat().st_size > 1000
     img = draw(256)
-    assert img.getpixel((40, 40))[:3] == (220, 38, 38)
-    assert img.getpixel((128, 90))[:3] == (255, 255, 255)
+    r, g, b, _ = img.getpixel((40, 40))
+    assert (70 <= r <= 150) and g < 80 and b > 200  # the indigo-to-purple gradient
+    assert img.getpixel((109, 128))[:3] == (255, 255, 255)  # a wave bar
+    assert img.getpixel((200, 128))[:3] == (0xFD, 0xE6, 0x8A)  # the cursor
     assert img.getpixel((2, 2))[3] == 0
+    dark = draw(256, "dark")
+    assert dark.getpixel((200, 128))[:3] == (0xFB, 0x71, 0x85)
+    assert dark.getpixel((40, 40))[:3] < (60, 70, 80)
+
+
+def test_refresh_drops_the_icon_cache_and_never_raises():
+    pytest.importorskip("PIL")
+    from voicetool.win.icon import refresh_shortcut_icons
+    calls = []
+    refresh_shortcut_icons(run=lambda *a, **k: calls.append(a[0]))
+    assert calls == [["ie4uinit.exe", "-show"]]
+    refresh_shortcut_icons(run=lambda *a, **k: 1 / 0)
 
 
 @pytest.mark.win

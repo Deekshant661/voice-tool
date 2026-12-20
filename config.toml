@@ -34,3 +34,14 @@ fillers = ["um", "uh", "uhm", "erm", "hmm"]
 [data]
 logging = true
 warn_gb = 5
+
+[appearance]
+# App icon: "indigo" (default) or "dark". Also switchable from the menu ("Dark icon").
+icon = "indigo"
+
+[dashboard]
+# Hours of dictation to aim for; the Dashboard menu item shows progress toward it.
+target_hours = 10
+# A folder that Google Drive (or any sync tool) keeps in sync across your devices. Each device
+# writes <device>.json there (counts and dates only) and the dashboard adds them up. Empty = off.
+sync_folder = ""

@@ -45,16 +45,36 @@ def test_building_twice_replaces_the_old_app(tmp_path):
     assert not (_build(tmp_path) / "Contents" / "stale").exists()
 
 
-def test_icon_is_a_red_square_with_a_white_mic():
+def _rgba(theme, x, y, size=256):
     import AppKit
-    rep = AppKit.NSBitmapImageRep.imageRepWithData_(icon.png(256))
-    def rgba(x, y):
-        c = rep.colorAtX_y_(x, y)
-        return tuple(round(v * 255) for v in (c.redComponent(), c.greenComponent(),
-                                               c.blueComponent(), c.alphaComponent()))
-    assert rgba(40, 40)[:3] == (220, 38, 38)
-    assert rgba(128, 90)[:3] == (255, 255, 255)  # the mic
-    assert rgba(2, 2)[3] == 0  # transparent corners
+    rep = AppKit.NSBitmapImageRep.imageRepWithData_(icon.png(size, theme))
+    c = rep.colorAtX_y_(x, y)
+    return tuple(round(v * 255) for v in (c.redComponent(), c.greenComponent(),
+                                           c.blueComponent(), c.alphaComponent()))
+
+
+def test_icon_is_a_wave_with_a_cursor_on_indigo():
+    r, g, b, _ = _rgba("indigo", 40, 40)
+    assert 70 <= r <= 150 and g < 80 and b > 200
+    assert _rgba("indigo", 109, 128)[:3] == (255, 255, 255)  # a wave bar
+    assert _rgba("indigo", 200, 128)[:3] == (0xFD, 0xE6, 0x8A)  # the cursor
+    assert _rgba("indigo", 2, 2)[3] == 0  # transparent corners
+
+
+def test_dark_icon_has_a_pink_cursor():
+    r, g, b, _ = _rgba("dark", 200, 128)
+    assert (r, g, b) == (0xFB, 0x71, 0x85)
+    assert max(_rgba("dark", 40, 40)[:3]) < 80
+
+
+def test_save_icns_and_apply_app_icon(tmp_path):
+    out = tmp_path / "x.icns"
+    icon.save_icns(str(out), "dark")
+    assert out.stat().st_size > 10_000
+    fake = tmp_path / "Fake.app"
+    fake.mkdir()
+    assert icon.apply_app_icon(fake, "dark") is True
+    assert icon.apply_app_icon(tmp_path / "missing.app", "dark") is False
 
 
 @pytest.mark.mac

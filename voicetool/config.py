@@ -1,4 +1,7 @@
 """Settings loaded from config.toml, with defaults for anything missing."""
+import logging
+import os
+import re
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -9,6 +12,7 @@ from pathlib import Path
 APP_DIR = Path.home() / ".voice-tool"
 MODELS_DIR = APP_DIR / "models"
 DATA_DIR = APP_DIR / "data"
+THEMES = ("indigo", "dark", "teal")
 _REPO = Path(__file__).resolve().parent.parent
 
 
@@ -38,6 +42,9 @@ class Config:
     replacements: dict[str, str] = field(default_factory=dict)
     logging: bool = True
     warn_gb: float = 5
+    icon_theme: str = "indigo"  # indigo | dark | teal
+    target_hours: float = 10  # the dashboard's progress bar
+    sync_folder: str = ""  # a Google Drive (or any synced) folder the dashboard adds up
 
 
 # Config field -> (toml section, toml key)
@@ -59,6 +66,9 @@ _FIELDS = {
     "replacements": ("cleanup", "replacements"),
     "logging": ("data", "logging"),
     "warn_gb": ("data", "warn_gb"),
+    "icon_theme": ("appearance", "icon"),
+    "target_hours": ("dashboard", "target_hours"),
+    "sync_folder": ("dashboard", "sync_folder"),
 }
 
 
@@ -69,4 +79,29 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     for name, (section, key) in _FIELDS.items():
         if key in raw.get(section, {}):
             values[name] = raw[section][key]
+    if values.get("icon_theme", "indigo") not in THEMES:
+        logging.getLogger("voicetool").warning("unknown icon %r in config, using indigo",
+                                               values["icon_theme"])
+        del values["icon_theme"]
     return Config(**values)
+
+
+def set_icon_theme(theme: str, path: Path = CONFIG_PATH) -> None:
+    """Saves `icon = "<theme>"` under [appearance]. tomllib cannot write, so this edits the one
+    line (or appends the section), keeping the file's own line endings."""
+    if theme not in THEMES:
+        raise ValueError(f"unknown icon theme {theme!r}")
+    text = Path(path).read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    line = f'icon = "{theme}"'
+    section = re.search(r"^\[appearance\][ \t]*(?=\r?$)", text, re.M)
+    if section:
+        end = re.search(r"^\[", text[section.end():], re.M)
+        stop = section.end() + end.start() if end else len(text)
+        body, n = re.subn(r"^icon[ \t]*=.*?(?=\r?$)", line, text[section.end():stop], count=1, flags=re.M)
+        text = text[:section.end()] + (body if n else nl + line + body) + text[stop:]
+    else:
+        text += ("" if text.endswith("\n") or not text else nl) + f"{nl}[appearance]{nl}{line}{nl}"
+    tmp = Path(path).with_suffix(".tmp")
+    tmp.write_bytes(text.encode("utf-8"))
+    os.replace(tmp, path)
