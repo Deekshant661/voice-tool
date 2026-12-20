@@ -1,5 +1,7 @@
 # Voice Tool
 
+<img src="voicetool/assets/logo_indigo.png" width="96" alt="Voice Tool logo">
+
 Hold **Right Ctrl**, speak, release. Your words appear wherever the cursor is: a terminal, a
 chat box, notes, a browser. Speech recognition runs on this laptop's GPU with Whisper
 (`large-v3-turbo`). It's free, and the audio never leaves the machine.
@@ -51,9 +53,30 @@ To run it now without logging out, either double-click the shortcut below or:
 powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1
 ```
 
-Adds a **Voice Tool** icon (red square, white mic) to the Desktop and the Start menu.
-Double-click it to start the tool. Starting it twice is safe: the second copy says "already running" and
-exits. Remove both shortcuts with `scripts\uninstall-shortcut.ps1`.
+Adds a **Voice Tool** icon (the wave-and-cursor logo) to the Desktop and the Start menu.
+Double-click it to start the tool. Starting it twice is safe: the second launch asks the running copy to open **Recent
+dictations** and exits. Remove both shortcuts with `scripts\uninstall-shortcut.ps1`.
+
+## Dark icon, Dashboard and the sync folder
+
+- **Dark icon** (tray / menu bar checkbox) switches the app icon between the indigo logo and a
+  dark one within a second and remembers the choice (`[appearance] icon` in the config).
+  On Windows it redraws `~\.voice-tool\VoiceTool.ico`, which every shortcut points at. On the
+  Mac it sets a Finder custom icon on `Voice Tool.app` (the bundle itself is not touched, so the
+  permissions stay); if the app isn't built yet, rebuild it with `scripts/make-mac-app.sh`.
+  The logo's artwork lives in `voicetool/assets/` (a teal chat-bubble variant exists in
+  `logo.py` but isn't offered in the menu).
+- **Dashboard** opens `~/.voice-tool/dashboard.html` in your browser: hours of speech, dictations,
+  corrected ones, progress toward `[dashboard] target_hours` (default 10) with milestones, hours
+  per day and per week, a table per device, and storage used. It is a plain file written fresh
+  each time you click: no server, no network, no transcript text.
+- **Sync folder.** Set `[dashboard] sync_folder` to a folder that Google Drive (or any sync
+  tool) keeps in sync across your laptops. Each time the dashboard opens, this device writes
+  `<device>.json` there and adds up the files from your other devices. The file holds only
+  counts, dates and the device name:
+  `version` (1), `device`, `platform`, `generated_at`, `dictations`, `seconds`, `corrected`,
+  `audio_files_missing`, `storage_bytes`, `first_at`, `last_at`, and `per_day` (date to seconds).
+  Files that are malformed or too big (over 1 MB) are skipped with a warning on the page.
 
 ## Settings
 
@@ -119,14 +142,20 @@ HF_HUB_DISABLE_XET=1 ~/.voice-tool/venv/bin/hf download mlx-community/whisper-sm
 scripts/make-mac-app.sh
 ```
 
-Builds `~/Applications/Voice Tool.app` (red square, white mic). Open it from Finder, Spotlight
+Builds `~/Applications/Voice Tool.app` (the wave-and-cursor logo). Open it from Finder, Spotlight
 (Cmd+Space, "Voice Tool") or the Dock. Re-run the script after moving the repo or the venv; it
-replaces the old app. Opening it while it's already running does nothing.
+replaces the old app. Opening it while it's already running opens **Recent dictations**.
 
 How it works: macOS 26 refuses to open an app whose program is a shell script (error -10669), so
-the script compiles a tiny C launcher that runs `~/.voice-tool/venv/bin/python -m voicetool`
-from this folder. It also draws the icon and signs the app for this Mac only (ad-hoc), which is
-fine for personal use. The launcher's own errors go to `~/.voice-tool/launcher.log`.
+the script compiles a tiny C launcher that has Python **built in** (it does not start the venv's
+`python`), then runs `-m voicetool` from this folder with the venv's libraries. That matters:
+Homebrew's python relaunches itself inside `Python.app`, so macOS would list the tool as "Python"
+(System Settings → Menu Bar, permission prompts) and could not tell it to reopen its window.
+With Python embedded, the running program is `Voice Tool.app/Contents/MacOS/Voice Tool`. The
+script also draws the icon (in the theme set in the config), checks the launcher really uses the
+venv, and signs the app for this Mac only (ad-hoc), which is fine for personal use. The launcher's
+own errors go to `~/.voice-tool/launcher.log`; run it with arguments to use it as a Python, e.g.
+`"Voice Tool.app/Contents/MacOS/Voice Tool" -c "print(1)"`.
 
 ### Permissions
 
@@ -138,7 +167,11 @@ System Settings → Privacy & Security, turn it on under:
 - **Accessibility**, to paste with Cmd+V and to swallow the Option shortcuts.
 
 Then click **Restart Voice Tool** in the menu. The log line `ready: ... accessibility: yes`
-confirms it. Without Accessibility the tool still starts, says so in a notification and in the
+confirms it.
+
+**After rebuilding the app the permissions must be given again, once.** The rebuild gives the
+launcher a new code signature, so macOS treats it as a new app: in each of the three lists above,
+remove the old "Voice Tool" entry with "-", then add or tick it again. Without Accessibility the tool still starts, says so in a notification and in the
 log, and leaves text on the clipboard.
 
 ### Run
@@ -188,11 +221,14 @@ One dictation, start to finish:
 
 Around that:
 - **`app.py`** (Windows) and **`mac/app.py`** wire the pieces together, take the single-instance
-  lock and handle Quit and Restart. **`relaunch.py`** starts the fresh copy on Restart.
+  lock and handle Quit and Restart, and answer "open the app again" (a Windows event / a macOS reopen
+  event) by opening Recent dictations. **`relaunch.py`** starts the fresh copy on Restart.
 - **`win/tray.py`** and **`mac/menubar.py`** are the icon and its menu.
 - **`win/corrections.py`** and **`mac/corrections.py`** are the "recent dictations" window.
-- **`config.py`** reads `config.toml` / `config.mac.toml`.
-- **`win/icon.py`** and **`mac/icon.py`** draw the app icon.
+- **`config.py`** reads `config.toml` / `config.mac.toml`, and saves the icon choice.
+- **`logo.py`** holds the logo's shapes and colours; `win/icon.py` (Pillow) and `mac/icon.py` (AppKit)
+  both draw from it.
+- **`dashboard.py`** counts the SQLite store, adds up the sync folder and writes the dashboard page.
 - `scripts/` holds setup, autostart, the Windows shortcut and the Mac app builder.
 
 Each file starts with a short note on what it does and why; the reasons behind odd-looking
