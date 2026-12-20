@@ -12,11 +12,23 @@ def command() -> list[str]:
     return [sys.executable, "-m", "voicetool"]
 
 
+def _mac_bundle() -> str:
+    import AppKit
+    return str(AppKit.NSBundle.mainBundle().bundlePath())
+
+
 def relaunch(platform: str = sys.platform, execv=os.execv, popen=subprocess.Popen,
-             chdir=os.chdir) -> None:
+             chdir=os.chdir, bundle: str | None = None) -> None:
     if platform == "darwin":
         # Same process, new program: macOS keeps the mic and keyboard permissions it was given.
         chdir(REPO)
-        execv(sys.executable, command())
+        bundle = _mac_bundle() if bundle is None else bundle
+        if bundle.endswith(".app") and not bundle.endswith("Python.app"):
+            # Started from Voice Tool.app: go back through its launcher, or the venv python would
+            # put us in Python.app and macOS would see "Python" again.
+            exe = f"{bundle}/Contents/MacOS/Voice Tool"
+            execv(exe, [exe])
+        else:
+            execv(sys.executable, command())
     else:
         popen(command(), cwd=REPO, creationflags=DETACHED)

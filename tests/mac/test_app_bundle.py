@@ -22,15 +22,20 @@ def test_app_is_a_menu_bar_app_that_may_use_the_mic(tmp_path):
     assert info["CFBundleName"] == "Voice Tool"
     assert info["LSUIElement"] is True  # menu bar only, no Dock icon while running
     assert "speech" in info["NSMicrophoneUsageDescription"]
-    assert info["CFBundleExecutable"] == "voicetool"
+    assert info["CFBundleExecutable"] == "Voice Tool"  # System Events names the process after it
+    assert info["NSHighResolutionCapable"] is True
 
 
-def test_launcher_runs_this_repo_with_the_given_python(tmp_path):
-    launcher = _build(tmp_path) / "Contents" / "MacOS" / "voicetool"
+def test_launcher_is_python_itself_with_the_venv(tmp_path):
+    launcher = _build(tmp_path) / "Contents" / "MacOS" / "Voice Tool"
     data = launcher.read_bytes()
     assert launcher.stat().st_mode & 0o111
     assert data[:4] == bytes.fromhex("cffaedfe")  # a compiled program: macOS won't open a script
     assert str(REPO).encode() in data and sys.executable.encode() in data
+    out = subprocess.run([str(launcher), "-c", "import sys, rumps, os; "
+                          "print(sys.prefix); print(sys.executable); print(os.getcwd())"],
+                         check=True, capture_output=True, text=True).stdout.split("\n")
+    assert out[:3] == [str(Path(sys.executable).parent.parent), sys.executable, str(REPO)]
 
 
 def test_app_has_an_icon_and_a_valid_signature(tmp_path):
@@ -78,20 +83,15 @@ def test_save_icns_and_apply_app_icon(tmp_path):
 
 
 @pytest.mark.mac
-def test_macos_really_opens_the_app_and_it_starts_the_tool(tmp_path):
-    # Through LaunchServices, like a double-click. A stand-in Python records how it was started.
-    import os
+def test_macos_opens_the_app_as_voice_tool_not_python(tmp_path):
+    # Through LaunchServices, like a double-click, but running a snippet instead of the tool.
     import time
-    fake = tmp_path / "python"
+    app = _build(tmp_path)
     seen = tmp_path / "seen.txt"
-    fake.write_text(f'#!/bin/sh\necho "$PWD $*" > "{seen}"\n')
-    fake.chmod(0o755)
-    subprocess.run([str(REPO / "scripts" / "make-mac-app.sh"), str(tmp_path)], check=True,
-                   capture_output=True, env={**os.environ, "VOICETOOL_PYTHON": str(fake)})
-    seen.unlink(missing_ok=True)  # the build also ran it, to draw the icon
-    subprocess.run(["open", str(tmp_path / "Voice Tool.app")], check=True)
+    code = f"import AppKit; open({str(seen)!r}, 'w').write(str(AppKit.NSBundle.mainBundle().bundlePath()))"
+    subprocess.run(["open", "-n", str(app), "--args", "-c", code], check=True)
     for _ in range(50):
-        if seen.exists():
+        if seen.exists() and seen.read_text():
             break
         time.sleep(0.1)
-    assert seen.read_text().strip() == f"{REPO} -m voicetool"
+    assert seen.read_text() == str(app)  # the main bundle is Voice Tool.app, not Python.app
