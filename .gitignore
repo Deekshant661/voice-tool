@@ -11,3 +11,4 @@ CLAUDE.md
 
 # Real voice recordings used by hardware tests
 tests/mac/*.wav
+.pipeline/
