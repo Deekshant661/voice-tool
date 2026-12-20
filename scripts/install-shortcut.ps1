@@ -1,4 +1,4 @@
-# Puts a "Voice Tool" shortcut (red mic icon, no console window) in the Start menu and on the
+# Puts a "Voice Tool" shortcut (Voice Tool logo, no console window) in the Start menu and on the
 # desktop. Click it to start Voice Tool; pin it to the taskbar from the Start menu if you like.
 param([string[]]$Dirs = @([Environment]::GetFolderPath("Programs"),
                           [Environment]::GetFolderPath("Desktop")))
@@ -10,7 +10,7 @@ $python = Join-Path $appDir "venv\Scripts\python.exe"
 $icon = Join-Path $appDir "VoiceTool.ico"
 
 Push-Location $repo
-try { & $python -c "from voicetool.win.icon import save_ico; save_ico(r'$icon')" }
+try { & $python -c "from voicetool.config import load_config; from voicetool.win.icon import save_ico; save_ico(r'$icon', load_config().icon_theme)" }
 finally { Pop-Location }
 
 foreach ($dir in $Dirs) {

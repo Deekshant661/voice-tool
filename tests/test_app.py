@@ -1,6 +1,7 @@
 import pytest
 
-from voicetool.app import App, acquire_single_instance, beep_tone, fallback_notice
+from voicetool.app import (App, acquire_single_instance, beep_tone, fallback_notice,
+                           listen_for_reopen, signal_running_instance)
 from voicetool.config import Config
 
 
@@ -90,7 +91,41 @@ def pump(app, until=lambda: False, seconds=1.0):
 def test_status(app):
     app.models.label = "large-v3-turbo (GPU)"
     assert app.status() == {"model": "large-v3-turbo (GPU)", "bytes": 123,
-                            "logging": True, "keep_loaded": False}
+                            "logging": True, "keep_loaded": False, "dark_icon": False}
+
+
+def test_dark_icon_toggle_saves_redraws_and_flips_back(app, tmp_path, monkeypatch):
+    from voicetool.win import icon
+    drawn = []
+    monkeypatch.setattr(icon, "save_ico", lambda path, theme: drawn.append(theme))
+    monkeypatch.setattr(icon, "refresh_shortcut_icons", lambda: drawn.append("refresh"))
+    app.config_path = tmp_path / "c.toml"
+    app.config_path.write_text('[appearance]\nicon = "indigo"\n')
+    app.toggle_dark_icon()
+    assert app.status()["dark_icon"] is True and 'icon = "dark"' in app.config_path.read_text()
+    app.toggle_dark_icon()
+    assert app.status()["dark_icon"] is False and 'icon = "indigo"' in app.config_path.read_text()
+    assert drawn == ["dark", "refresh", "indigo", "refresh"]
+
+
+def test_dashboard_opens_the_page(app, monkeypatch):
+    from voicetool import dashboard
+    monkeypatch.setattr(dashboard, "open_dashboard",
+                        lambda cfg, opener, data_dir: opener("page.html"))
+    app.open_dashboard(wait=True)
+    assert app.opened == ["page.html"]
+
+
+@pytest.mark.win
+def test_second_launch_signals_the_first_to_reopen():
+    import threading
+    import uuid
+    name = f"Local\\VoiceTool.Test.{uuid.uuid4().hex}"
+    assert signal_running_instance(name) is False  # nobody listening
+    fired = threading.Event()
+    listen_for_reopen(fired.set, name)
+    assert signal_running_instance(name) is True
+    assert fired.wait(2)
 
 
 def test_toggles(app):

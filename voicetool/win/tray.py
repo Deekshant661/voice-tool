@@ -19,12 +19,13 @@ def format_gb(nbytes: int) -> str:
 
 class Tray:
     def __init__(self, status: Callable[[], dict], on_toggle_logging, on_unload,
-                 on_toggle_keep_loaded, on_open_data, on_open_corrections, on_quit, on_restart):
+                 on_toggle_keep_loaded, on_open_data, on_open_corrections, on_quit, on_restart, on_toggle_dark,
+                 on_dashboard):
         self._status = status
         self._on = {
             "logging": on_toggle_logging, "unload": on_unload, "keep": on_toggle_keep_loaded,
             "data": on_open_data, "corrections": on_open_corrections, "quit": on_quit,
-            "restart": on_restart,
+            "restart": on_restart, "dark": on_toggle_dark, "dashboard": on_dashboard,
         }
         self.icon = pystray.Icon("voicetool", icon_image("idle"), "Voice Tool", menu=self.menu())
 
@@ -40,9 +41,11 @@ class Tray:
             pystray.MenuItem("Save recordings", self._action("logging"), checked=lambda item: s()["logging"]),
             pystray.MenuItem("Keep model loaded", self._action("keep"),
                              checked=lambda item: s()["keep_loaded"]),
+            pystray.MenuItem("Dark icon", self._action("dark"), checked=lambda item: s()["dark_icon"]),
             pystray.MenuItem("Unload model now", self._action("unload")),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open recent dictations", self._action("corrections")),
+            pystray.MenuItem("Dashboard", self._action("dashboard")),
             pystray.MenuItem("Open data folder", self._action("data")),
             pystray.MenuItem("Restart", self._action("restart")),
             pystray.MenuItem("Quit", self._action("quit")),
