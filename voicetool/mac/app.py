@@ -67,6 +67,8 @@ class MacApp:
         self._release = release
         self._run = run
         self.restarting = False
+        self.lock = None  # the single-instance lock file, set by main()
+        self.relaunch = None  # set by main(); replaces this process with a fresh copy
 
     def status(self) -> dict:
         return {"model": self.models.label, "bytes": self.store.total_bytes(),
@@ -130,9 +132,25 @@ class MacApp:
         self.launcher.open()
 
     def restart(self) -> None:
-        """Quits, then main() starts a fresh copy in this same process."""
+        """Drains, then replaces this process with a fresh copy. rumps' quit calls AppKit's
+        terminate, which exits the process, so nothing after bar.start() would ever run."""
         self.restarting = True
-        self.quit(RESTART_WAIT_S)
+        self.listener.stop()
+
+        def finish():
+            self.pipeline.drain(RESTART_WAIT_S)
+            self.bar.call_soon(self._relaunch)  # exec from the main thread
+
+        threading.Thread(target=finish, daemon=True, name="restart").start()
+
+    def _relaunch(self) -> None:
+        if self.lock is not None:
+            self.lock.close()  # free the flock so the new image can take it
+        log.info("restarting")
+        if self.relaunch is None:
+            self.bar.stop()  # no relaunch hook: plain quit
+        else:
+            self.relaunch()  # execv: does not return
 
     def quit(self, wait_s: float = QUIT_WAIT_S) -> None:
         """Stops new dictations at once; the app exits when the current one is finished."""
@@ -223,6 +241,9 @@ def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
     listener, full = start_listener(machine, pipeline.on_event)
     app = MacApp(cfg, store, models, pipeline, bar, launcher, listener, release)
     holder["app"] = app
+    app.lock = lock
+    from voicetool.relaunch import relaunch
+    app.relaunch = relaunch
     models.on_loaded = lambda label: log.info("model loaded: %s", label)
     rumps.Timer(lambda _: app.tick(), TICK_S).start()
 
@@ -234,7 +255,8 @@ def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
     if mic_problem:
         bar.notify(mic_problem)
     # bar.start() runs the queue only after AppKit is up, which is when the handler must go in.
-    bar.call_soon(lambda: install_reopen_handler(lambda: bar.call_soon(app.open_corrections)))
+    bar.call_soon(lambda: install_reopen_handler(lambda: (
+        log.info("reopen: opening recent dictations"), bar.call_soon(app.open_corrections))))
     try:
         bar.start()
     finally:

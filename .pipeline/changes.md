@@ -58,3 +58,9 @@ Install/rebuild the real app, re-grant 3 permissions, Dark icon via Finder custo
 - L2: sync folder is trusted-writers-only; summaries are unauthenticated.
 - L4: launcher honours inherited PYTHON* env vars and forwards argv; no privilege boundary (runs as the user).
 - L6: launcher log is 0644 and follows symlinks; ad-hoc codesign without hardened runtime (by design); other minor items as listed in security.md.
+
+## Round 3
+- Cause: rumps.quit_application() -> NSApplication.terminate_ exits the process, so the `if app.restarting: relaunch()` after bar.start() never ran.
+- `voicetool/mac/app.py`: `MacApp.restart()` now stops the listener, drains (RESTART_WAIT_S) on a thread, then on the main thread `_relaunch()` closes the single-instance lock fd (flock freed before exec), logs "restarting", and calls `relaunch()` (execv of the bundle launcher, keeps TCC identity). main() sets `app.lock` and `app.relaunch`. Without a relaunch hook it falls back to a plain stop. The post-bar.start() fallback is left in, harmless.
+- Reopen handler now logs "reopen: opening recent dictations".
+- Tests (`tests/mac/test_app.py`): restart no longer expects bar.stop; new test asserts lock closed then relaunch called, with no code after the run loop. Not tested: a real execv on the installed app (not touched).

@@ -122,7 +122,7 @@ def test_restart_waits_only_briefly_for_a_stuck_dictation():
         time.sleep(0.02)
     for fn in bar.queued:
         fn()
-    assert a.restarting and bar.stopped and ("stop",) in log
+    assert a.restarting and ("stop",) in log
     assert waits == [mac_app.RESTART_WAIT_S] and mac_app.RESTART_WAIT_S <= 15
 
 
@@ -273,3 +273,24 @@ def test_reopen_handler_calls_back_and_registers_with_appkit():
     handler = mac_app.install_reopen_handler(lambda: calls.append("reopen"))
     handler.handle_withReply_(None, None)
     assert calls == ["reopen"]
+
+
+def test_restart_relaunches_itself_and_frees_the_lock_first():
+    # rumps quit exits the process, so the relaunch must happen in the restart path itself.
+    import time
+    log, bar = [], FakeBar()
+    a = mac_app.MacApp(Config(), FakeStore(), FakeModels(log), SlowPipeline(), bar=bar,
+                       launcher=Recorder(log), listener=Recorder(log), release=lambda: None)
+    class Lock:
+        def close(self): log.append("lock closed")
+    a.lock = Lock()
+    a.relaunch = lambda: log.append("relaunch")
+    a.pipeline.drain = lambda t: None
+    a.restart()
+    for _ in range(50):
+        if bar.queued:
+            break
+        time.sleep(0.02)
+    for fn in bar.queued:
+        fn()
+    assert log[-2:] == ["lock closed", "relaunch"] and not bar.stopped
