@@ -3,13 +3,17 @@ pynput listens on its own, and the pipeline has its control and worker threads."
 import fcntl
 import logging
 import logging.handlers
+import sqlite3
+import struct
 import subprocess
 import sys
 import threading
 from pathlib import Path
 from typing import Callable
 
-from voicetool.config import APP_DIR, DATA_DIR, Config
+from voicetool import dashboard
+from voicetool.config import APP_DIR, CONFIG_PATH, DATA_DIR, Config, set_icon_theme
+from voicetool.mac import icon as app_icon
 
 LOG_PATH = APP_DIR / "voicetool.log"
 LOCK_PATH = APP_DIR / "voicetool.lock"
@@ -20,6 +24,7 @@ QUIT_WAIT_S = 3600.0
 RESTART_WAIT_S = 10.0
 SOUNDS = {"start": "/System/Library/Sounds/Pop.aiff", "stop": "/System/Library/Sounds/Tink.aiff"}
 log = logging.getLogger("voicetool")
+_reopen_handler = None  # AppKit does not keep a reference to the handler object
 
 
 def setup_log(path: Path) -> None:
@@ -57,19 +62,50 @@ class MacApp:
         self.cfg, self.store, self.models, self.pipeline = cfg, store, models, pipeline
         self.bar, self.launcher, self.listener = bar, launcher, listener
         self.data_dir = DATA_DIR
+        self.config_path = CONFIG_PATH
+        self.icon_theme = cfg.icon_theme
         self._release = release
         self._run = run
         self.restarting = False
 
     def status(self) -> dict:
         return {"model": self.models.label, "bytes": self.store.total_bytes(),
-                "logging": self.pipeline.logging, "keep_loaded": self.models.keep_loaded}
+                "logging": self.pipeline.logging, "keep_loaded": self.models.keep_loaded,
+                "dark_icon": self.icon_theme == "dark"}
 
     def toggle_logging(self) -> None:
         self.pipeline.logging = not self.pipeline.logging
 
     def toggle_keep_loaded(self) -> None:
         self.models.keep_loaded = not self.models.keep_loaded
+
+    def toggle_dark_icon(self) -> None:
+        """Main thread (a menu callback). The icon is a Finder custom icon on the app, which leaves
+        the code signature, and so the microphone and keyboard permissions, alone."""
+        new = "indigo" if self.icon_theme == "dark" else "dark"
+        try:
+            set_icon_theme(new, self.config_path)
+        except (OSError, ValueError):
+            log.exception("could not save the icon setting")
+            self.bar.notify("Could not save the setting; the icon changes for this session only.")
+        self.icon_theme = new
+        path = app_icon.installed_app_path()
+        if not (path and app_icon.apply_app_icon(path, new)):
+            self.bar.notify("Icon saved; rebuild the app with scripts/make-mac-app.sh to apply it.")
+
+    def open_dashboard(self, wait: bool = False) -> None:
+        def run():
+            try:
+                dashboard.open_dashboard(self.cfg, lambda p: self._run(["open", p]), self.data_dir)
+            except sqlite3.OperationalError:
+                self.bar.notify("Dashboard: database busy, try again.")
+            except Exception as e:
+                log.exception("dashboard failed")
+                self.bar.notify(f"Dashboard failed: {e}")
+        t = threading.Thread(target=run, daemon=True, name="dashboard")
+        t.start()
+        if wait:
+            t.join()
 
     def tick(self) -> None:
         # A dictation can reload the model between the unload and here; then keep it.
@@ -107,6 +143,26 @@ class MacApp:
             self.bar.call_soon(self.bar.stop)  # AppKit: only from the main thread
 
         threading.Thread(target=finish, daemon=True, name="quit").start()
+
+
+def install_reopen_handler(on_reopen: Callable[[], None]):
+    """Double-clicking the app while it runs makes macOS send it a 'reopen' Apple Event instead
+    of starting a second copy; answer it by calling on_reopen. Call this once the AppKit loop
+    is running, or AppKit installs its own handler over this one."""
+    global _reopen_handler
+    from Foundation import NSAppleEventManager, NSObject
+
+    class ReopenHandler(NSObject):
+        def handle_withReply_(self, event, reply):
+            on_reopen()
+
+    def fourcc(code: str) -> int:
+        return struct.unpack(">I", code.encode())[0]
+
+    _reopen_handler = ReopenHandler.alloc().init()
+    NSAppleEventManager.sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID_(
+        _reopen_handler, b"handle:withReply:", fourcc("aevt"), fourcc("rapp"))
+    return _reopen_handler
 
 
 def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
@@ -153,6 +209,8 @@ def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
         "unload": lambda: holder["app"].unload(),
         "corrections": lambda: holder["app"].open_corrections(),
         "data": lambda: holder["app"].open_data(),
+        "dark": lambda: holder["app"].toggle_dark_icon(),
+        "dashboard": lambda: holder["app"].open_dashboard(),
         "restart": lambda: holder["app"].restart(),
         "quit": lambda: holder["app"].quit(),
     })
@@ -175,6 +233,8 @@ def main(run: Callable[[list[str]], object] = subprocess.run) -> None:
                    "Option shortcuts won't. Enable it in System Settings, then restart.")
     if mic_problem:
         bar.notify(mic_problem)
+    # bar.start() runs the queue only after AppKit is up, which is when the handler must go in.
+    bar.call_soon(lambda: install_reopen_handler(lambda: bar.call_soon(app.open_corrections)))
     try:
         bar.start()
     finally:

@@ -5,12 +5,13 @@ from voicetool.mac import menubar
 
 def _status():
     return {"model": "whisper-large-v3-turbo-q4 (Apple GPU)", "bytes": 1_250_000_000,
-            "logging": True, "keep_loaded": False}
+            "logging": True, "keep_loaded": False, "dark_icon": True}
 
 
 def _bar(notes=None):
     calls = []
-    names = ["logging", "keep", "unload", "corrections", "data", "restart", "quit"]
+    names = ["logging", "keep", "dark", "unload", "corrections", "dashboard", "data", "restart",
+             "quit"]
     handlers = {n: (lambda n=n: calls.append(n)) for n in names}
     runner = (notes.append if notes is not None else (lambda args: None))
     return menubar.MenuBar(_status, handlers, run=runner), calls
@@ -47,15 +48,17 @@ def test_status_rows_show_model_and_size():
     assert "Recordings: 1.25 GB" in titles
     assert bar.app.menu["Save recordings"].state == 1
     assert bar.app.menu["Keep model loaded"].state == 0
+    assert bar.app.menu["Dark icon"].state == 1
 
 
 def test_menu_items_call_their_handlers():
     bar, calls = _bar()
-    for title in ["Save recordings", "Keep model loaded", "Unload model now",
-                  "Open recent dictations", "Open data folder", "Restart Voice Tool",
+    for title in ["Save recordings", "Keep model loaded", "Dark icon", "Unload model now",
+                  "Open recent dictations", "Dashboard", "Open data folder", "Restart Voice Tool",
                   "Quit Voice Tool"]:
         bar.app.menu[title].callback(bar.app.menu[title])
-    assert calls == ["logging", "keep", "unload", "corrections", "data", "restart", "quit"]
+    assert calls == ["logging", "keep", "dark", "unload", "corrections", "dashboard", "data",
+                     "restart", "quit"]
 
 
 def test_notify_uses_osascript_with_quotes_escaped():

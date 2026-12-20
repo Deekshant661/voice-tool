@@ -1,6 +1,7 @@
 import runpy
 import sys
 import types
+from pathlib import Path
 
 from voicetool.config import Config
 from voicetool.mac import app as mac_app
@@ -164,7 +165,7 @@ def test_menu_actions():
     assert log[:2] == [["open", str(a.data_dir)], ("open",)]  # Finder, then the window
     assert a.pipeline.logging is False and a.models.keep_loaded is True
     assert a.status() == {"model": "m (Apple GPU)", "bytes": 42, "logging": False,
-                          "keep_loaded": True}
+                          "keep_loaded": True, "dark_icon": False}
 
 
 def test_python_m_voicetool_starts_the_mac_app(monkeypatch):
@@ -197,3 +198,78 @@ def test_correction_window_starts_from_the_repo_folder(monkeypatch):
     monkeypatch.setattr(corrections.subprocess, "Popen", lambda args, **kw: calls.append(kw))
     corrections._spawn()
     assert calls[0]["cwd"] == str(corrections.REPO)
+
+
+class NoteBar:
+    def __init__(self):
+        self.notes = []
+
+    def notify(self, msg):
+        self.notes.append(msg)
+
+
+def _icon_app(tmp_path, monkeypatch, applied, path="/x/Voice Tool.app"):
+    cfg_file = tmp_path / "c.toml"
+    cfg_file.write_text('[appearance]\nicon = "indigo"\n')
+    monkeypatch.setattr(mac_app.app_icon, "installed_app_path", lambda: path and Path(path))
+    monkeypatch.setattr(mac_app.app_icon, "apply_app_icon", lambda p, t: applied.append((str(p), t)) or True)
+    a = _app([])
+    a.bar = NoteBar()
+    a.config_path = cfg_file
+    return a, cfg_file
+
+
+def test_dark_icon_toggle_saves_applies_and_flips_back(tmp_path, monkeypatch):
+    applied = []
+    a, cfg_file = _icon_app(tmp_path, monkeypatch, applied)
+    a.toggle_dark_icon()
+    assert a.status()["dark_icon"] is True and 'icon = "dark"' in cfg_file.read_text()
+    a.toggle_dark_icon()
+    assert a.status()["dark_icon"] is False and 'icon = "indigo"' in cfg_file.read_text()
+    assert applied == [("/x/Voice Tool.app", "dark"), ("/x/Voice Tool.app", "indigo")]
+    assert a.bar.notes == []
+
+
+def test_dark_icon_without_an_installed_app_says_to_rebuild(tmp_path, monkeypatch):
+    a, _ = _icon_app(tmp_path, monkeypatch, [], path=None)
+    a.toggle_dark_icon()
+    assert "make-mac-app.sh" in a.bar.notes[0]
+
+
+def test_dark_icon_when_config_cannot_be_saved(tmp_path, monkeypatch):
+    applied = []
+    a, cfg_file = _icon_app(tmp_path, monkeypatch, applied)
+    a.config_path = tmp_path / "no-such-dir" / "c.toml"
+    a.toggle_dark_icon()
+    assert a.bar.notes == ["Could not save the setting; the icon changes for this session only."]
+    assert applied == [("/x/Voice Tool.app", "dark")]
+
+
+def test_dashboard_opens_the_page_in_the_browser(tmp_path, monkeypatch):
+    log = []
+    monkeypatch.setattr(mac_app.dashboard, "open_dashboard",
+                        lambda cfg, opener, data_dir: opener("/p/dashboard.html"))
+    a = _app(log)
+    a.open_dashboard(wait=True)
+    assert log == [["open", "/p/dashboard.html"]]
+
+
+def test_dashboard_errors_are_reported_not_raised(monkeypatch):
+    import sqlite3
+    a = _app([])
+    a.bar = NoteBar()
+    def busy(*args):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(mac_app.dashboard, "open_dashboard", busy)
+    a.open_dashboard(wait=True)
+    monkeypatch.setattr(mac_app.dashboard, "open_dashboard", lambda *a: 1 / 0)
+    a.open_dashboard(wait=True)
+    assert a.bar.notes[0] == "Dashboard: database busy, try again."
+    assert a.bar.notes[1].startswith("Dashboard failed")
+
+
+def test_reopen_handler_calls_back_and_registers_with_appkit():
+    calls = []
+    handler = mac_app.install_reopen_handler(lambda: calls.append("reopen"))
+    handler.handle_withReply_(None, None)
+    assert calls == ["reopen"]

@@ -31,10 +31,12 @@ class MenuBar:
         self._size = rumps.MenuItem("Recordings: 0.00 GB")
         self._logging = rumps.MenuItem("Save recordings", callback=lambda _: handlers["logging"]())
         self._keep = rumps.MenuItem("Keep model loaded", callback=lambda _: handlers["keep"]())
+        self._dark = rumps.MenuItem("Dark icon", callback=lambda _: handlers["dark"]())
         self.app.menu = [
-            self._model, self._size, None, self._logging, self._keep,
+            self._model, self._size, None, self._logging, self._keep, self._dark,
             rumps.MenuItem("Unload model now", callback=lambda _: handlers["unload"]()), None,
             rumps.MenuItem("Open recent dictations", callback=lambda _: handlers["corrections"]()),
+            rumps.MenuItem("Dashboard", callback=lambda _: handlers["dashboard"]()),
             rumps.MenuItem("Open data folder", callback=lambda _: handlers["data"]()),
             rumps.MenuItem("Restart Voice Tool", callback=lambda _: handlers["restart"]()),
             rumps.MenuItem("Quit Voice Tool", callback=lambda _: handlers["quit"]()),
@@ -78,6 +80,7 @@ class MenuBar:
         self._size.title = f"Recordings: {s['bytes'] / 1e9:.2f} GB"
         self._logging.state = int(s["logging"])
         self._keep.state = int(s["keep_loaded"])
+        self._dark.state = int(s["dark_icon"])
 
     def start(self) -> None:
         """Blocks: runs the AppKit event loop on the calling (main) thread."""
